@@ -48,23 +48,15 @@ workflows:
       - name: Convert to ISO and inspect
         script: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          find_tool() { find /Applications "$HOME/Applications" /opt/homebrew/Caskroom /Volumes -name dolphin-tool -type f 2>/dev/null | head -n 1; }
-          brew install --cask dolphin || true
-          DT=$(find_tool)
-          if [ -z "$DT" ]; then
-            echo "dolphin-tool not in the Homebrew install. Contents of Dolphin.app:"
-            ls /Applications/Dolphin.app/Contents/MacOS 2>/dev/null || echo "(Dolphin.app not found)"
-            echo "Trying a direct download from dolphin-emu.org..."
-            DMG_URL=$(curl -fsSL https://dolphin-emu.org/download/ | grep -oE 'https://dl\.dolphin-emu\.org/(releases|builds)/[^"]*universal\.dmg' | head -n 1)
-            echo "Found: $DMG_URL"
-            curl -fL -o /tmp/dolphin.dmg "$DMG_URL"
-            hdiutil attach /tmp/dolphin.dmg -nobrowse -quiet
-            DT=$(find_tool)
-          fi
-          echo "dolphin-tool: $DT"
-          [ -n "$DT" ] || { echo "Could not find dolphin-tool"; exit 1; }
-          xattr -dr com.apple.quarantine "$(dirname "$DT")" 2>/dev/null || true
-          "$DT" convert -i /tmp/game.rvz -o /tmp/game.iso -f iso
+          command -v cargo >/dev/null 2>&1 || brew install rust
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo --version
+          cargo install nodtool --locked
+          NOD=$(command -v nodtool)
+          echo "nodtool: $NOD"
+          [ -n "$NOD" ] || { echo "nodtool did not install"; exit 1; }
+          "$NOD" --help || true
+          "$NOD" convert /tmp/game.rvz /tmp/game.iso || { echo "convert failed; showing convert help"; "$NOD" convert --help || true; exit 1; }
           ls -l /tmp/game.iso
           mkdir -p out
           python3 gc_inspect.py /tmp/game.iso out/gc-report.txt
