@@ -1,0 +1,57 @@
+workflows:
+  radiopad:
+    name: RadioPad unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      groups:
+        - disc
+      xcode: latest
+    scripts:
+      - name: Download my disc
+        script: |
+          # A normal Google Drive sharing link is turned into a direct download.
+          URL="$DISC_URL"
+          ID=$(printf '%s' "$URL" | sed -nE 's#.*drive\.google\.com/file/d/([^/?]+).*#\1#p')
+          if [ -n "$ID" ]; then
+            URL="https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t"
+          fi
+          curl -L --fail --silent --show-error -o /tmp/disc.zip "$URL"
+          mkdir -p /tmp/disc && unzip -q /tmp/disc.zip -d /tmp/disc
+      - name: Patch for Jet Set Radio
+        script: python3 radiopad_patch.py
+      - name: Build
+        script: |
+          cmake --version || brew install cmake
+          GDI=$(find /tmp/disc -name '*.gdi' -not -path '*__MACOSX*' | head -n 1)
+          python3 scripts/build-personal.py --gdi "$GDI" --output "$CM_BUILD_DIR/out/RadioPad.ipa"
+    artifacts:
+      - out/RadioPad.ipa
+  gc_inspect:
+    name: GameCube disc report
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      groups:
+        - disc
+      xcode: latest
+    scripts:
+      - name: Download my GameCube disc
+        script: |
+          URL="$GC_DISC_URL"
+          ID=$(printf '%s' "$URL" | sed -nE 's#.*drive\.google\.com/file/d/([^/?]+).*#\1#p')
+          if [ -n "$ID" ]; then
+            URL="https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t"
+          fi
+          curl -L --fail --silent --show-error -o /tmp/game.rvz "$URL"
+          ls -l /tmp/game.rvz
+      - name: Convert to ISO and inspect
+        script: |
+          brew install --cask dolphin
+          DT=$(find /Applications -name dolphin-tool -type f | head -n 1)
+          xattr -dr com.apple.quarantine /Applications/Dolphin.app || true
+          "$DT" convert -i /tmp/game.rvz -o /tmp/game.iso -f iso
+          mkdir -p out
+          python3 gc_inspect.py /tmp/game.iso out/gc-report.txt
+    artifacts:
+      - out/gc-report.txt
