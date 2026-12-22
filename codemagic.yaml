@@ -62,3 +62,32 @@ workflows:
           python3 gc_inspect.py /tmp/game.iso out/gc-report.txt
     artifacts:
       - out/gc-report.txt
+  gems_translate:
+    name: Gems translation experiment
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      groups:
+        - disc
+      xcode: latest
+    scripts:
+      - name: Download my GameCube disc
+        script: |
+          URL="$GC_DISC_URL"
+          ID=$(printf '%s' "$URL" | sed -nE 's#.*drive\.google\.com/file/d/([^/?]+).*#\1#p')
+          if [ -n "$ID" ]; then
+            URL="https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t"
+          fi
+          curl -L --fail --silent --show-error -o /tmp/game.rvz "$URL"
+      - name: Convert to ISO
+        script: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          command -v cargo >/dev/null 2>&1 || brew install rust
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo install nodtool --locked
+          nodtool convert /tmp/game.rvz /tmp/game.iso
+          ls -l /tmp/game.iso
+      - name: Translate the four programs
+        script: bash gems_translate.sh /tmp/game.iso
+    artifacts:
+      - out/*.txt
